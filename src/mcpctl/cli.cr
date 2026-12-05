@@ -57,7 +57,7 @@ module Mcpctl
         renderer = Renderer.new(config, home: home, mcpctl: settings.mcpctl)
         zed = zed_settings.try { |value| Paths.expand(value, home: home) } || settings.zed_settings
         claude = claude_json.try { |value| Paths.expand(value, home: home) } || settings.claude_json
-        case Sync.new(config, renderer, zed, claude, out: output, err: err).run(check)
+        case Sync.new(config, renderer, zed, claude, out: output, err: err, state: Paths.state(ENV, home: home)).run(check)
         in .refused?          then 1
         in .pending?          then PENDING
         in .clean?, .applied? then 0

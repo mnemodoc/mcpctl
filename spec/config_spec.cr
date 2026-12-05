@@ -196,6 +196,36 @@ describe Mcpctl::Config do
       config.server("a").allow_http?.should be_true
     end
 
+    {
+      "a project list for an unknown group"  => {"projects:\n  other: [/p]", "projects.other: no such group"},
+      "a project list for the default group" => {"projects:\n  default: [/p]", "projects.default: the default group is global, it cannot be scoped to projects"},
+      "an empty project list"                => {"projects:\n  g: []", "projects.g: no directory"},
+      "a relative project directory"         => {"projects:\n  g: [p]", "projects.g: p is not an absolute path (/… or ~/…)"},
+      "a wildcard before the last segment"   => {"projects:\n  g: [/p/*/x]", "projects.g: /p/*/x: the only pattern is a trailing /**"},
+      "a single trailing wildcard"           => {"projects:\n  g: [/p/*]", "projects.g: /p/*: the only pattern is a trailing /**"},
+      "a pattern with no directory"          => {"projects:\n  g: [/**]", "projects.g: /**: the pattern needs a directory"},
+    }.each do |label, (projects, message)|
+      it "refuses #{label}" do
+        yaml = "servers:\n  default:\n    a:\n      targets: [claude]\n      command: /bin/a\n  g:\n    b:\n      targets: [claude]\n      command: /bin/b\n#{projects}\n"
+
+        expect_raises(Mcpctl::Error, message) { Mcpctl::Config.parse(yaml) }
+      end
+    end
+
+    # Claude Code has a local scope per directory, Zed has nothing alike:
+    # a project group targeting Zed would silently stay global there.
+    it "refuses the zed target in a project group" do
+      yaml = "servers:\n  g:\n    b:\n      targets: [claude, zed]\n      command: /bin/b\nprojects:\n  g: [/p]\n"
+
+      expect_raises(Mcpctl::Error, "g-b: a server of a project group only targets claude") { Mcpctl::Config.parse(yaml) }
+    end
+
+    it "accepts a group scoped to projects" do
+      yaml = "servers:\n  g:\n    b:\n      targets: [claude]\n      command: /bin/b\nprojects:\n  g: [/p, ~/q, ~/r/**]\n"
+
+      Mcpctl::Config.parse(yaml).projects.should eq({"g" => ["/p", "~/q", "~/r/**"]})
+    end
+
     it "accepts the shipped servers.example.yml" do
       config = Mcpctl::Config.load(File.join(__DIR__, "..", "servers.example.yml"))
 

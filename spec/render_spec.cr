@@ -77,6 +77,59 @@ describe Mcpctl::Renderer do
     end
   end
 
+  describe "a group scoped to projects" do
+    yaml = <<-YAML
+      servers:
+        default:
+          everywhere:
+            targets: [claude]
+            command: /bin/everywhere
+        shop:
+          db:
+            targets: [claude]
+            command: /bin/db
+        ops:
+          logs:
+            targets: [claude]
+            url: https://logs/mcp
+      projects:
+        shop: [~/src/shop, /srv/both/]
+        ops: [/srv/both]
+      YAML
+    scoped = Mcpctl::Renderer.new(Mcpctl::Config.from_yaml(yaml), home: "/H", mcpctl: "/bin/mcpctl")
+
+    it "is left out of the user scope" do
+      scoped.claude.should eq({"everywhere" => JSON.parse(%({"type":"stdio","command":"/bin/everywhere","args":[]}))})
+    end
+
+    # Claude Code keys its local scope by the exact directory: `~/` is expanded
+    # and a trailing slash dropped, and two groups of one directory share it.
+    it "is rendered at local scope in each of its directories" do
+      scoped.claude_local.should eq({
+        "/H/src/shop" => {"shop-db" => JSON.parse(%({"type":"stdio","command":"/bin/db","args":[]}))},
+        "/srv/both"   => {
+          "shop-db"  => JSON.parse(%({"type":"stdio","command":"/bin/db","args":[]})),
+          "ops-logs" => JSON.parse(%({"type":"http","url":"https://logs/mcp"})),
+        },
+      })
+    end
+  end
+
+  describe "a project pattern" do
+    # A trailing /** stands for every git repository under its directory; the
+    # walk is injected, so the renderer itself stays free of I/O.
+    it "is rendered at local scope in each repository the walk finds" do
+      yaml = "servers:\n  ops:\n    logs:\n      targets: [claude]\n      url: https://logs/mcp\nprojects:\n  ops: [~/infra/**]\n"
+      walked = [] of String
+      directories = ->(entry : String) { walked << entry; ["/H/infra", "/H/infra/salt/states"] }
+      globbed = Mcpctl::Renderer.new(Mcpctl::Config.from_yaml(yaml), home: "/H", mcpctl: "/bin/mcpctl", directories: directories)
+      logs = {"ops-logs" => JSON.parse(%({"type":"http","url":"https://logs/mcp"}))}
+
+      globbed.claude_local.should eq({"/H/infra" => logs, "/H/infra/salt/states" => logs})
+      walked.should eq ["/H/infra/**"]
+    end
+  end
+
   describe "#zed" do
     it "renders Zed entries, routing every secret through mcpctl launch" do
       renderer.zed.should eq({

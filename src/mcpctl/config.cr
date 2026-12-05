@@ -96,6 +96,10 @@ module Mcpctl
     @[YAML::Field(key: "servers")]
     getter groups : Hash(String, Hash(String, Server)) = {} of String => Hash(String, Server)
     getter zed_raw : Hash(String, YAML::Any) = {} of String => YAML::Any
+    # Group name -> directories whose Claude Code sessions get its servers, at
+    # local scope. A group left out is global: its servers go to the user scope.
+    # A directory ending in PATTERN stands for every git repository under it.
+    getter projects : Hash(String, Array(String)) = {} of String => Array(String)
 
     def self.load(path : String) : Config
       parse(File.read(path))
@@ -192,6 +196,27 @@ module Mcpctl
       servers.each { |name, server| server.validate!(name) }
       clash = servers.keys & zed_raw.keys
       raise Error.new("declared in both servers and zed_raw: #{clash.join(", ")}") unless clash.empty?
+      validate_projects!
+    end
+
+    # Ends a project directory to stand for every git repository under it.
+    PATTERN = "/**"
+
+    private def validate_projects! : Nil
+      projects.each do |group, dirs|
+        raise Error.new("projects.#{group}: the default group is global, it cannot be scoped to projects") if group == DEFAULT_GROUP
+        members = groups[group]? || raise Error.new("projects.#{group}: no such group")
+        raise Error.new("projects.#{group}: no directory") if dirs.empty?
+        dirs.each do |dir|
+          raise Error.new("projects.#{group}: #{dir} is not an absolute path (/… or ~/…)") unless dir.starts_with?('/') || dir.starts_with?("~/")
+          raise Error.new("projects.#{group}: #{dir}: the only pattern is a trailing /**") if dir.rchop(PATTERN).includes?('*')
+          raise Error.new("projects.#{group}: #{dir}: the pattern needs a directory") if dir.rchop(PATTERN).empty?
+        end
+        # Zed has no per-directory scope: the server would silently stay global there.
+        members.each do |name, server|
+          raise Error.new("#{Config.exposed_name(group, name)}: a server of a project group only targets claude") if server.zed?
+        end
+      end
     end
 
     def server(name : String) : Server

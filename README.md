@@ -109,12 +109,55 @@ refused, and so is a server written directly under `servers:`.
 | `enabled` | `false` declares the server disabled in Zed and leaves it out of Claude Code |
 | `allow_http` | `true` passes `--allow-http` to the `mcp-remote` bridge, which otherwise refuses an `http://` URL outside localhost; only valid on an `http://` URL with `secret_headers` and the `zed` target (the only case that goes through the bridge), and the headers then cross the network in clear |
 | `note` | copied as comments above the entry in Zed |
+| `projects` (top level) | `<group>: [directories]` — see [Scope a group to projects](#scope-a-group-to-projects) |
 | `zed_raw` (top level) | entries copied verbatim into Zed — servers provided by a Zed extension |
 | `settings` (top level) | `mcpctl`, `npx`, `mcp_remote`, `zed_settings`, `claude_json` — machine-specific paths, all optional |
 
 `settings.mcpctl` defaults to the `mcpctl` found in `PATH`, **kept unresolved**
 (`/opt/homebrew/bin/mcpctl`, not a versioned Cellar path): it is written into the client configs,
 so it has to survive an upgrade.
+
+## Scope a group to projects
+
+Every server is global by default: each Claude Code session starts all of them, whatever the
+directory. A group listed under `projects:` is started only by the sessions opened in one of its
+directories:
+
+```yaml
+projects:
+  monitoring: [~/src/shop, ~/src/billing]
+```
+
+Its servers leave the user scope and go to Claude Code's **local scope** of each directory
+(`claude mcp add-json --scope local`, run from inside the directory; stored in `~/.claude.json`,
+nothing is written into the project). That scope is keyed by the exact directory: a session opened
+in a subdirectory does not get it — list that directory too. A session opened in a linked git
+worktree reads the local scope of the main repository, so a worktree is written there.
+
+A directory ending in `/**` stands for every git repository under it, nested ones and submodules
+included, found again at each `sync`: a repository created since the last one gets nothing until
+`sync` runs again. Hidden directories (`.bundle`, …) are not searched, symlinks are not followed.
+A pattern that finds no repository is reported with a warning: its group then reaches no session.
+
+```yaml
+projects:
+  infra: [~/src/infra/**]
+```
+
+- The `default` group stays global, it cannot be listed.
+- A server of a listed group only targets `claude`: Zed has no per-directory scope.
+- A listed directory must exist, and so must the directory of a pattern; `/**` is the only
+  pattern, and only at the end. Directories are resolved to their real path, as Claude Code keys
+  them.
+
+`sync` owns the local scope of a listed directory, as it owns the user scope: a server there that
+`servers.yml` does not declare for it is removed. In any other directory it only removes the
+servers `servers.yml` declares, or that an earlier `sync` wrote there — a group taken off a
+directory, or dropped altogether — and leaves the rest. What it wrote is kept in
+`$XDG_STATE_HOME/mcpctl/local-scope.json` (default `~/.local/state/…`). A directory that no longer
+exists, or that is a linked git worktree (its local scope lives under the main repository), is left
+alone, with a warning. Local scopes are written before the user scope, so a group moving to projects
+leaves the user scope only once its directories have it.
 
 ## Store a secret
 
@@ -165,7 +208,9 @@ entry carrying the extension's id, even when that entry has become a command dec
 ## What `sync` owns
 
 - **Claude Code**: every user-scope MCP server. One that is not in `servers.yml` is removed.
-  Project-scope servers (`.mcp.json`) and claude.ai connectors are left alone.
+  The local scope of each directory listed under `projects:`, likewise; elsewhere, only the
+  local-scope servers named in `servers.yml`. Project-scope servers (`.mcp.json`) and claude.ai
+  connectors are left alone.
 - **Zed**: the `context_servers` block, entirely.
 
 ## Limits

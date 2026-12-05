@@ -1,20 +1,61 @@
 module Mcpctl
   # Turns servers.yml into the entries each client expects. Pure: no I/O,
   # no keychain access — secrets only ever appear as `mcpctl` indirections.
+  # The one look at the file system — the directories Claude Code keys a
+  # project under (Paths.project_dirs) — is injected.
   class Renderer
     ENTRY_INDENT = "    "
     BLOCK_INDENT = "  "
 
-    def initialize(@config : Config, @home : String, @mcpctl : String)
+    def initialize(@config : Config, @home : String, @mcpctl : String,
+                   @directories : Proc(String, Array(String)) = ->(entry : String) { Paths.project_dirs(entry) })
     end
 
     # Shape stored by `claude mcp add-json` (verified: stored verbatim).
     # Disabled servers are left out — Claude Code has no user-scope "disabled" state.
+    # The servers of a project group are left out: they go to #claude_local.
     def claude : Hash(String, JSON::Any)
-      @config.servers.each_with_object({} of String => JSON::Any) do |(name, server), entries|
+      entries = {} of String => JSON::Any
+      @config.groups.each do |group, members|
+        add_claude_entries(entries, group, members) unless @config.projects.has_key?(group)
+      end
+      entries
+    end
+
+    # Directory -> the entries of the groups `projects:` declares for it, at
+    # Claude Code's local scope. That scope is keyed by the exact directory
+    # (a subdirectory does not inherit it): `~/` is expanded and the path
+    # normalized, so a trailing slash does not make a second key.
+    def claude_local : Hash(String, Hash(String, JSON::Any))
+      local = {} of String => Hash(String, JSON::Any)
+      @empty_patterns.clear
+      @config.projects.each do |group, dirs|
+        dirs.each do |dir|
+          keys = directories(dir)
+          @empty_patterns << "projects.#{group}: #{expand(dir)}" if keys.empty?
+          keys.each { |key| add_claude_entries(local[key] ||= {} of String => JSON::Any, group, @config.groups[group]) }
+        end
+      end
+      local
+    end
+
+    # The patterns the last #claude_local found no git repository under: their
+    # directory exists, so nothing is refused, but they reach no session.
+    getter empty_patterns = [] of String
+
+    # The pattern is kept off the normalization, which would fold `/**` away.
+    private def directories(dir : String) : Array(String)
+      pattern = dir.ends_with?(Config::PATTERN)
+      base = Path.new(expand(pattern ? dir.rchop(Config::PATTERN) : dir)).normalize.to_s
+      @directories.call(pattern ? "#{base}#{Config::PATTERN}" : base)
+    end
+
+    private def add_claude_entries(entries : Hash(String, JSON::Any), group : String, members : Hash(String, Server)) : Nil
+      members.each do |name, server|
         next unless server.claude? && server.enabled?
 
-        entries[name] = claude_entry(name, server)
+        exposed = Config.exposed_name(group, name)
+        entries[exposed] = claude_entry(exposed, server)
       end
     end
 

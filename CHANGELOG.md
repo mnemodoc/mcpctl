@@ -5,6 +5,22 @@ All notable changes to this project will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+- **`projects` top-level setting**: `<group>: [directories]` starts a group's servers
+  only in the Claude Code sessions opened in those directories, through Claude Code's
+  local scope, instead of in every session. `sync` owns the local scope of a listed
+  directory and, elsewhere, takes back the servers `servers.yml` declares. The
+  `default` group cannot be listed, and a server of a listed group only targets
+  `claude`.
+  A directory ending in `/**` stands for every git repository under it, found again
+  at each `sync` (a warning names a pattern that finds none); a linked worktree is
+  written under its main repository, where Claude Code reads it. What `sync` wrote
+  at local scope is kept in
+  `$XDG_STATE_HOME/mcpctl/local-scope.json`, so a group dropped from `servers.yml`
+  is still taken back.
+
 ## [0.2.1] - 2026-10-12
 
 ### Added

@@ -66,6 +66,13 @@ servers:
       secret_headers:
         Authorization: mcp.monitoring.staging-db
 
+# Optional. A group listed here is started only by the Claude Code sessions
+# opened in one of its directories (Claude Code's local scope), instead of by
+# every session. Its servers then only target claude. A trailing /** stands for
+# every git repository under the directory, found again at each sync.
+# projects:
+#   monitoring: [~/src/shop, ~/src/infra/**]
+
 # Entries copied verbatim into Zed: servers provided by a Zed extension.
 # Remove one once the extension is uninstalled, then run `mcpctl sync`.
 zed_raw:
