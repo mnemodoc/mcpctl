@@ -5,7 +5,7 @@ All notable changes to this project will be documented in this file.
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
-## [Unreleased]
+## [0.3.0] - 2026-12-06
 
 ### Added
 - **`projects` top-level setting**: `<group>: [directories]` starts a group's servers
@@ -86,6 +86,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `settings:` section for machine-specific paths, with PATH-based defaults.
 - `mcpctl licenses` prints the third-party notices baked into the binary.
 
+[0.3.0]: https://github.com/mnemodoc/mcpctl/compare/v0.2.1...v0.3.0
 [0.2.1]: https://github.com/mnemodoc/mcpctl/compare/v0.2.0...v0.2.1
 [0.2.0]: https://github.com/mnemodoc/mcpctl/compare/v0.1.1...v0.2.0
 [0.1.1]: https://github.com/mnemodoc/mcpctl/compare/v0.1.0...v0.1.1
